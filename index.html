@@ -2566,5 +2566,282 @@ requestAnimationFrame(loop);
 window.addEventListener('beforeunload',save);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});
 </script>
+<script>
+/* ===== BẢN VÁ: dán toàn bộ khối này ngay TRƯỚC </body> ===== */
+
+// 1) Cần gạt bị nhảy lệch xuống dưới khi chạm
+joyZone.addEventListener('pointerdown',e=>{
+  const z=joyZone.getBoundingClientRect();
+  joyBase.style.left=(e.clientX-z.left-61)+'px';
+  joyBase.style.top=(e.clientY-z.top-61)+'px';
+  joyZone.setPointerCapture(e.pointerId);   // không mất điều khiển khi kéo ra ngoài
+});
+
+// 2) Góc nhìn Isometric: đẩy lên thì nhân vật đi chéo
+const _update=update;
+update=function(dt){
+  if(currentView!==VIEW.ISO_ARPG) return _update(dt);
+  let x=joy.dx,y=joy.dy;
+  if(keys['a']||keys['arrowleft'])x-=1;
+  if(keys['d']||keys['arrowright'])x+=1;
+  if(keys['w']||keys['arrowup'])y-=1;
+  if(keys['s']||keys['arrowdown'])y+=1;
+  const oldJoy={dx:joy.dx,dy:joy.dy},oldKeys={...keys};
+  for(const k of ['a','d','w','s','arrowleft','arrowright','arrowup','arrowdown'])keys[k]=false;
+  const wx=x+2*y, wy=-x+2*y;
+  const len=Math.hypot(wx,wy)||1, power=Math.min(1,Math.hypot(x,y));
+  joy.dx=wx/len*power; joy.dy=wy/len*power;
+  _update(dt);
+  Object.assign(joy,oldJoy); Object.assign(keys,oldKeys);
+};
+
+// 3) Góc nhìn thứ 3: vật ở xa lại to hơn, vị trí bị gập ngược
+const _project=project;
+project=function(wx,wy,wz){
+  if(currentView!==VIEW.THIRD_PERSON) return _project(wx,wy,wz);
+  const p=state.player, dx=wx-p.x, dy=wy-p.y;
+  const s=1/(1-Math.min(dy,450)*0.00085);
+  return{x:VW*0.5+dx*s*0.92, y:VH*0.67+dy*s*0.58-(wz||0), scale:s, depth:dy};
+};
+
+// 4) Sông, cầu, đá lát vẽ đè lên nhân vật
+const ORDER={riverSeg:0,bridge:1,stone:2};
+const ground=state.worldProps.filter(o=>o.kind in ORDER).sort((a,b)=>ORDER[a.kind]-ORDER[b.kind]);
+state.worldProps=state.worldProps.filter(o=>!(o.kind in ORDER));
+const _drawBackground=drawBackground;
+drawBackground=function(){
+  _drawBackground();
+  for(const o of ground){
+    const pr=project(o.x,o.y);
+    if(isVisible(pr)) drawWorldProp(o,pr);
+  }
+};
+
+// 5) Vệt chém lệch hướng so với mục tiêu
+const _render=render;
+render=function(){
+  if(!state.player)return;
+  updateCamera();
+  const old=state.slashes.map(s=>s.ang);
+  for(const s of state.slashes){
+    const a=project(s.x,s.y), b=project(s.x+Math.cos(s.ang)*50,s.y+Math.sin(s.ang)*50);
+    s.ang=Math.atan2(b.y-a.y,b.x-a.x);
+  }
+  _render();
+  state.slashes.forEach((s,i)=>s.ang=old[i]);
+};
+
+// 6) Vuốt để cuộn bị tính là bấm (chọn nhầm nhân vật, bán/mặc nhầm đồ)
+const charGrid=document.getElementById('charGrid');
+charGrid.addEventListener('pointerdown',e=>e.stopPropagation(),true);
+charGrid.addEventListener('click',e=>{
+  const card=e.target.closest('.charCard');
+  if(card) startGame(CHARS[[...charGrid.children].indexOf(card)].id);
+});
+for(const id of ['statScreen','bagScreen','shopScreen']){
+  const box=document.getElementById(id);
+  box.addEventListener('pointerdown',e=>{if(e.isTrusted)e.stopPropagation();},true);
+  box.addEventListener('click',e=>e.target.dispatchEvent(new PointerEvent('pointerdown',{cancelable:true})));
+}
+</script>
+<style>
+#skills{display:block;right:0;bottom:env(safe-area-inset-bottom);width:250px;height:210px}
+#skills .skillBtn{position:absolute;width:62px;height:62px;touch-action:none}
+#skills .skillBtn:nth-child(1){right:132px;bottom:14px}
+#skills .skillBtn:nth-child(2){right:118px;bottom:96px}
+#skills .skillBtn:nth-child(3){right:30px;bottom:126px;width:68px;height:68px}
+.mbtn{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:50%;
+  border:2px solid #e8d9a8;background:rgba(12,22,38,.72);font-weight:800;z-index:15;touch-action:none}
+#atkBtn{right:22px;bottom:18px;width:92px;height:92px;font-size:34px}
+#dashBtn{right:204px;bottom:14px;width:52px;height:52px;font-size:19px}
+#potionBtn{left:auto;right:264px;bottom:14px}
+#topLeft{left:112px;width:200px}
+#minimapWrap{position:absolute;left:10px;top:8px}
+#rotate{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;
+  text-align:center;background:#0d2440;font-size:20px;line-height:2}
+@media (orientation:portrait){#rotate{display:flex}}
+#nameBox{z-index:50;gap:12px}
+#nameIn{user-select:text;-webkit-user-select:text;font-size:16px;width:240px;padding:10px;
+  border-radius:10px;border:2px solid #5ce1e6;background:#101925;color:#fff;text-align:center}
+</style>
+<script>
+/* ===== NÂNG CẤP: dán ngay trước </body>, SAU bản vá cũ ===== */
+(()=>{
+const $=id=>document.getElementById(id);
+document.body.insertAdjacentHTML('beforeend',`
+<div id="rotate">Hãy xoay ngang điện thoại để chơi</div>
+<div id="nameBox" class="overlay hidden"><h1>Đặt tên nhân vật</h1>
+<input id="nameIn" maxlength="14" placeholder="Nhập tên">
+<button id="nameOk" class="btn green">Vào game</button></div>`);
+let heroName='Lữ Khách',pending,aim=null,forced=null,held=false,cut=null,dashCd=0;
+
+/* 4 nhân vật anime tự thiết kế */
+const NEW=[
+ ['Lam Phong','Kiếm khách gió · Cận chiến','#3fe0c5','#1f6f78','#5a3a22',['Phong Nhận','Đạp Gió','Cuồng Phong Trận']],
+ ['Xích Linh','Pháp sư lửa · Đánh xa','#ff7a3d','#8c2f39','#c2461f',['Hỏa Châu','Liệt Diễm','Mưa Sao Lửa']],
+ ['Nguyệt Ảnh','Thích khách trăng · Cơ động','#b59bff','#33295c','#cfd6f2',['Nguyệt Tiêu','Ẩn Nguyệt','Trảm Trăng Khuyết']],
+ ['Kim Sơn','Võ sĩ nham thạch · Đỡ đòn','#ffd24a','#6b4a1f','#2b1c10',['Phá Thạch Quyền','Sơn Băng','Đại Địa Hống']]
+];
+CHARS.forEach((c,i)=>{
+  const [name,desc,accent,coat,hair,sk]=NEW[i];
+  Object.assign(c,{name,desc});Object.assign(c.palette,{accent,coat,hair});
+  c.skills.forEach((s,k)=>s.name=sk[k]);
+});
+buildCharSelect();
+currentView=VIEW.THIRD_PERSON;
+
+/* Đặt tên + toàn màn hình ngang */
+const _start=startGame;
+startGame=id=>{
+  pending=id;
+  try{$('nameIn').value=localStorage.getItem('rpg_name_'+id)||'';}catch(e){}
+  $('nameBox').classList.remove('hidden');
+};
+$('nameIn').addEventListener('keydown',e=>e.stopPropagation());
+$('nameOk').addEventListener('click',()=>{
+  heroName=$('nameIn').value.trim()||'Lữ Khách';
+  try{localStorage.setItem('rpg_name_'+pending,heroName);}catch(e){}
+  $('nameBox').classList.add('hidden');
+  document.documentElement.requestFullscreen?.()
+    .then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{});
+  _start(pending);
+});
+
+/* Nút kiểu MOBA */
+const hud=$('hud');
+hud.appendChild($('minimapWrap'));
+function mbtn(id,text,down){
+  const b=document.createElement('div');b.id=id;b.className='mbtn';b.textContent=text;hud.appendChild(b);
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);down();});
+  return b;
+}
+const atkB=mbtn('atkBtn','⚔️',()=>held=true);
+for(const n of ['pointerup','pointercancel','lostpointercapture'])atkB.addEventListener(n,()=>held=false);
+const dashB=mbtn('dashBtn','⚡',()=>{
+  const p=state.player;if(dashCd>0||state.paused)return;
+  dashCd=12;dashPlayer(p,{x:p.faceX,y:p.faceY},200,0,'#ffe04d');
+});
+
+/* Kéo nút chiêu để ngắm */
+const _aim=aimDir;
+aimDir=p=>forced||_aim(p);
+function toWorld(x,y){
+  let wx=x,wy=y/0.6;
+  if(currentView===VIEW.ISO_ARPG){wx=x+2*y;wy=2*y-x;}
+  const d=Math.hypot(wx,wy)||1;return{x:wx/d,y:wy/d};
+}
+const sk=$('skills');
+sk.addEventListener('pointerdown',e=>{
+  const b=e.target.closest('.skillBtn');if(!b)return;
+  e.stopPropagation();e.preventDefault();b.setPointerCapture(e.pointerId);
+  aim={i:[...sk.children].indexOf(b),id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0};
+},true);
+sk.addEventListener('pointermove',e=>{
+  if(aim&&e.pointerId===aim.id){aim.dx=e.clientX-aim.x;aim.dy=e.clientY-aim.y;}
+});
+sk.addEventListener('pointerup',e=>{
+  if(!aim||e.pointerId!==aim.id)return;
+  const p=state.player;
+  if(Math.hypot(aim.dx,aim.dy)>18){
+    forced=toWorld(aim.dx,aim.dy);
+    p.faceX=forced.x;p.faceY=forced.y;p.faceAng=Math.atan2(forced.y,forced.x);
+  }
+  useSkill(aim.i);forced=null;aim=null;
+});
+sk.addEventListener('pointercancel',()=>aim=null);
+
+/* Hiệu ứng tên chiêu cuối kiểu anime */
+const _use=useSkill;
+useSkill=i=>{
+  const p=state.player;if(!p)return;
+  const s=p.skills[i],ok=s.cdLeft<=0&&p.mana>=s.def.mp&&!state.paused;
+  _use(i);
+  if(ok&&i===2)cut={t:0.9,text:s.def.name,color:s.def.color};
+};
+const _up=update;
+update=dt=>{
+  if(innerHeight>innerWidth)return;
+  _up(dt);
+  const p=state.player;
+  if(held&&p.attackCd<=0){
+    p.attackCd=0.4;p.atkAnim=0.16;
+    const a=aimDir(p);p.faceAng=Math.atan2(a.y,a.x);
+    damageCone(p,a,130,0.9,p.atk*1.1);addSlash(p,a,110,p.char.palette.accent);
+  }
+  dashCd=Math.max(0,dashCd-dt);
+  dashB.textContent=dashCd>0?Math.ceil(dashCd):'⚡';
+  if(cut&&(cut.t-=dt)<=0)cut=null;
+};
+const _hud=updateHUD;
+updateHUD=()=>{_hud();if(state.player)el.lvlTxt.textContent=heroName+' · Lv '+state.player.level;};
+
+/* Cảnh chân trời: lâu đài, cối xay gió, thác nước */
+function box(color,x,y,w,h){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
+function tri(color,x,y,w,h){ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x-w/2,y);ctx.lineTo(x,y-h);ctx.lineTo(x+w/2,y);ctx.fill();}
+function dot(color,x,y,r){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();}
+function skyline(){
+  const H=VH*0.42,px=state.player.x-CENTER,t=state.time;
+  ctx.save();ctx.beginPath();ctx.rect(-20,-20,VW+40,H+20);ctx.clip();
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#3f9bf0');g.addColorStop(1,'#dcf5ff');
+  box(g,-20,-20,VW+40,H+20);
+  dot('rgba(255,250,220,.35)',VW*0.48,H*0.2,44);dot('#fffbe8',VW*0.48,H*0.2,20);
+  for(let i=0;i<5;i++){
+    const x=(((i*260+t*6-px*0.03)%(VW+300))+VW+300)%(VW+300)-150,y=H*(0.18+(i%3)*0.14);
+    dot('#fff',x,y,18);dot('#fff',x+22,y-9,23);dot('#fff',x+46,y,17);
+  }
+  drawMountainLayer(px*0.03,H*0.86,H*0.27,'#92bde3');
+  const cx=VW*0.72-px*0.04;
+  box('#819fd2',cx-55,H*0.5,110,H*0.5);
+  for(const [dx,top,w] of [[-55,.38,22],[0,.22,30],[55,.34,22],[28,.42,16]]){
+    box('#8facdc',cx+dx-w/2,H*top,w,H*(1-top));
+    tri('#476bb3',cx+dx,H*top,w+10,w*1.5);
+  }
+  drawMountainLayer(px*0.08+400,H*0.99,H*0.2,'#66bd86');
+  for(const [fx,s] of [[.3,.9],[.9,.7]]){
+    const x=VW*fx-px*0.09,y=H*0.82;
+    tri('#efe0bd',x,H,34*s,H-y+40*s);
+    ctx.save();ctx.translate(x,y-22*s);ctx.rotate(t*0.8);
+    for(let k=0;k<4;k++){box('#8a5a3b',-2,0,4,40*s);box('#fff3d6',2,10*s,10*s,28*s);ctx.rotate(Math.PI/2);}
+    ctx.restore();
+  }
+  const wx=VW*0.12-px*0.1;
+  box('#8d9daa',wx-45,H*0.64,100,H*0.4);box('#7ed35c',wx-49,H*0.61,108,9);
+  box('#e8fbff',wx-8,H*0.64,20,H*0.36);
+  for(let k=0;k<5;k++)box('#9fdcf5',wx-6+k*4,H*(0.64+((t*0.9+k*0.23)%1)*0.34),2,12);
+  for(let i=0;i<6;i++){
+    const x=VW*0.48+i*36-px*0.12,y=H-20+(i%2)*7;
+    box('#f8ecd2',x,y,24,20);tri(i%3?'#dc5a3c':'#e89a3c',x+12,y,34,17);box('#6d4a32',x+9,y+9,7,11);
+  }
+  ctx.restore();
+}
+const _bg=drawBackground;
+drawBackground=()=>{_bg();if(currentView===VIEW.THIRD_PERSON)skyline();};
+const _vis=isVisible;
+isVisible=pr=>_vis(pr)&&!(currentView===VIEW.THIRD_PERSON&&pr.y<VH*0.42);
+
+/* Tên trên đầu, đường ngắm, băng chiêu cuối */
+const _rd=render;
+render=()=>{
+  _rd();
+  const p=state.player;if(!p)return;
+  const pr=project(p.x,p.y);
+  ctx.save();ctx.textAlign='center';
+  ctx.font='bold 13px system-ui';ctx.lineWidth=3;ctx.strokeStyle='#000';
+  ctx.strokeText(heroName,pr.x,pr.y-84);ctx.fillStyle='#fff';ctx.fillText(heroName,pr.x,pr.y-84);
+  if(aim&&Math.hypot(aim.dx,aim.dy)>18){
+    const w=toWorld(aim.dx,aim.dy),q=project(p.x+w.x*220,p.y+w.y*220);
+    ctx.strokeStyle='rgba(90,220,255,.8)';ctx.lineWidth=10;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(pr.x,pr.y);ctx.lineTo(q.x,q.y);ctx.stroke();
+  }
+  if(cut){
+    ctx.globalAlpha=Math.min(1,cut.t*3);ctx.translate(VW/2,VH*0.3);ctx.rotate(-0.06);
+    box('rgba(8,12,24,.75)',-VW,-30,VW*2,60);box(cut.color,-VW,-34,VW*2,4);box(cut.color,-VW,30,VW*2,4);
+    ctx.fillStyle='#fff';ctx.font='italic 900 28px system-ui';ctx.fillText(heroName+': '+cut.text+'!',0,10);
+  }
+  ctx.restore();
+};
+})();
+</script>
 </body>
 </html>
