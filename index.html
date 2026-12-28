@@ -1,11 +1,214 @@
+
 <!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <title>Thaimeme</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thaimeme.io - Góc Meme Mỗi Ngày</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 16px;
+      transition: background 0.4s ease;
+    }
+
+    /* Giao diện sáng khi bấm đổi màu */
+    body.light-mode {
+      background: linear-gradient(135deg, #e0f2fe, #f8fafc);
+      color: #0f172a;
+    }
+
+    header {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0 20px;
+    }
+
+    .logo {
+      font-size: 1.4rem;
+      font-weight: 800;
+      background: linear-gradient(90deg, #38bdf8, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: -0.5px;
+    }
+
+    .theme-btn {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: inherit;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    body.light-mode .theme-btn {
+      background: rgba(15, 23, 42, 0.08);
+      border-color: rgba(15, 23, 42, 0.15);
+    }
+
+    main {
+      width: 100%;
+      max-width: 480px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 20px;
+    }
+
+    .card {
+      background: rgba(30, 41, 59, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 20px;
+      padding: 24px 20px;
+      text-align: center;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(8px);
+    }
+
+    body.light-mode .card {
+      background: #ffffff;
+      border-color: rgba(15, 23, 42, 0.08);
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.1);
+    }
+
+    .badge {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.18);
+      color: #38bdf8;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 99px;
+      margin-bottom: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .meme-text {
+      font-size: 1.25rem;
+      line-height: 1.5;
+      font-weight: 600;
+      min-height: 90px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 18px;
+    }
+
+    .meme-emoji {
+      font-size: 3rem;
+      margin-bottom: 10px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .btn-primary {
+      flex: 1;
+      background: linear-gradient(90deg, #0ea5e9, #6366f1);
+      color: #fff;
+      border: none;
+      padding: 14px;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(14, 165, 233, 0.35);
+      transition: transform 0.15s ease;
+    }
+
+    .btn-primary:active {
+      transform: scale(0.97);
+    }
+
+    footer {
+      width: 100%;
+      max-width: 480px;
+      text-align: center;
+      font-size: 0.8rem;
+      opacity: 0.65;
+      padding-top: 20px;
+    }
+  </style>
 </head>
 <body>
-  <h1>Chào mừng đến với web của tôi!</h1>
-  <p>Trang web đầu tiên làm bằng GitHub trên điện thoại.</p>
+
+  <header>
+    <div class="logo">thaimeme.io</div>
+    <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">☀️ Sáng</button>
+  </header>
+
+  <main>
+    <div class="card">
+      <div class="badge">Meme hôm nay</div>
+      <div class="meme-emoji" id="memeEmoji">🤣</div>
+      <div class="meme-text" id="memeText">
+        Tiền không mua được hạnh phúc... nhưng không có tiền thì chắc chắn không vui được.
+      </div>
+      <div class="actions">
+        <button class="btn-primary" onclick="nextMeme()">Đổi Meme khác 🎲</button>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    Made on mobile with GitHub Pages • thaimeme.io
+  </footer>
+
+  <script>
+    const memes = [
+      { emoji: "🤣", text: "Tiền không mua được hạnh phúc... nhưng không có tiền thì chắc chắn không vui được." },
+      { emoji: "😴", text: "Định đi ngủ sớm để mai dậy sớm. Kết quả: 2 giờ sáng vẫn đang lướt điện thoại." },
+      { emoji: "💸", text: "Lương về như một cơn gió, vừa chạm tay đã bay đi hết sạch." },
+      { emoji: "😎", text: "Không phải tôi lười, tôi chỉ đang ở chế độ tiết kiệm năng lượng thôi." },
+      { emoji: "🍜", text: "Mọi chuyện đều có thể giải quyết bằng một giấc ngủ... hoặc một tô mì nóng." }
+    ];
+
+    let currentIndex = 0;
+
+    function nextMeme() {
+      let nextIndex = Math.floor(Math.random() * memes.length);
+      if (nextIndex === currentIndex) {
+        nextIndex = (nextIndex + 1) % memes.length;
+      }
+      currentIndex = nextIndex;
+      document.getElementById("memeEmoji").textContent = memes[currentIndex].emoji;
+      document.getElementById("memeText").textContent = memes[currentIndex].text;
+    }
+
+    function toggleTheme() {
+      const body = document.body;
+      const btn = document.getElementById("themeBtn");
+      body.classList.toggle("light-mode");
+      if (body.classList.contains("light-mode")) {
+        btn.textContent = "🌙 Tối";
+      } else {
+        btn.textContent = "☀️ Sáng";
+      }
+    }
+  </script>
+
 </body>
 </html>
