@@ -2,131 +2,642 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>thaimeme.io — Góc cười bỏ túi</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Anime Open World RPG - thaimeme.io</title>
   <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    body { background: #0b1020; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; overflow: hidden; height: 100vh; width: 100vw; touch-action: none; }
+    canvas { display: block; width: 100%; height: 100%; background: #1e3a2f; }
+
+    /* Màn hình chọn nhân vật */
+    #selectScreen {
+      position: fixed; inset: 0; background: radial-gradient(circle at top, #1e293b, #090d16);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 16px; z-index: 50; overflow-y: auto;
     }
-    body.light {
-      --bg: #f1f5f9;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #475569;
-      --accent: #0284c7;
+    #selectScreen h1 { font-size: 1.5rem; margin-bottom: 6px; color: #38bdf8; text-align: center; }
+    #selectScreen p { font-size: 0.85rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+    .char-grid { display: grid; grid-template-columns: repeat(2, minmax(140px, 1fr)); gap: 10px; width: 100%; max-width: 440px; }
+    .char-card {
+      background: rgba(30,41,59,0.9); border: 2px solid #334155; border-radius: 14px;
+      padding: 12px 10px; text-align: center; cursor: pointer; transition: 0.15s;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      padding: 20px 14px 40px;
-      display: flex;
-      justify-content: center;
+    .char-card:active, .char-card:hover { border-color: #38bdf8; transform: scale(0.98); }
+    .char-avatar { font-size: 2rem; margin-bottom: 4px; }
+    .char-name { font-weight: 800; font-size: 1rem; }
+    .char-role { font-size: 0.72rem; color: #fbbf24; margin-bottom: 6px; }
+    .char-skills { font-size: 0.68rem; color: #cbd5e1; line-height: 1.35; }
+
+    /* HUD */
+    #hud { position: fixed; top: 8px; left: 8px; right: 8px; pointer-events: none; display: none; justify-content: space-between; align-items: flex-start; z-index: 10; }
+    .stat-box { background: rgba(15,23,42,0.82); border: 1px solid rgba(148,163,184,0.3); border-radius: 12px; padding: 8px 10px; min-width: 175px; pointer-events: auto; }
+    .top-line { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 700; margin-bottom: 4px; }
+    .bar { height: 8px; background: #1e293b; border-radius: 99px; overflow: hidden; margin-bottom: 4px; }
+    .bar-fill { height: 100%; transition: width 0.15s; }
+    .hp { background: #ef4444; }
+    .mp { background: #3b82f6; }
+    .exp { background: #eab308; }
+    .mini-info { font-size: 0.7rem; color: #e2e8f0; display: flex; gap: 8px; margin-top: 2px; }
+
+    .hud-btns { display: flex; gap: 6px; pointer-events: auto; }
+    .hud-btn {
+      background: rgba(15,23,42,0.88); color: #f8fafc; border: 1px solid #475569;
+      border-radius: 10px; padding: 8px 10px; font-size: 0.75rem; font-weight: 700; position: relative;
     }
-    .wrap { width: 100%; max-width: 460px; }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 18px;
+    .badge { position: absolute; top: -5px; right: -5px; background: #ef4444; color: #fff; font-size: 0.65rem; border-radius: 99px; padding: 1px 5px; display: none; }
+
+    /* Điều khiển cảm ứng */
+    #controls { position: fixed; bottom: 14px; left: 14px; right: 14px; display: none; justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 10; }
+    .dpad { display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 46px); gap: 4px; pointer-events: auto; }
+    .pad-btn {
+      background: rgba(15,23,42,0.68); border: 1px solid rgba(255,255,255,0.22); color: #fff;
+      border-radius: 12px; font-size: 1.1rem; display: flex; align-items: center; justify-content: center;
     }
-    .brand { font-size: 1.35rem; font-weight: 800; color: var(--accent); }
-    button {
-      border: 0;
-      border-radius: 12px;
-      padding: 11px 14px;
-      font-weight: 700;
-      cursor: pointer;
+    .pad-btn:active { background: rgba(56,189,248,0.55); }
+    .empty { visibility: hidden; }
+
+    .skills { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: auto; }
+    .skill-row { display: flex; gap: 8px; }
+    .skill-btn {
+      width: 66px; height: 66px; border-radius: 50%; background: rgba(15,23,42,0.85);
+      border: 2px solid #38bdf8; color: #fff; font-size: 0.66rem; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 4px; position: relative; line-height: 1.1;
     }
-    .ghost { background: var(--card); color: var(--text); border: 1px solid rgba(148,163,184,.25); }
-    .card {
-      background: var(--card);
-      border-radius: 20px;
-      padding: 22px 18px;
-      text-align: center;
-      box-shadow: 0 12px 28px rgba(0,0,0,.22);
+    .skill-btn:active { transform: scale(0.93); }
+    .skill-btn.cd { opacity: 0.5; border-color: #64748b; }
+    .cd-text { position: absolute; font-size: 1rem; color: #fbbf24; font-weight: 900; }
+
+    /* Panel Nhân vật / Shop */
+    .modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: none;
+      align-items: center; justify-content: center; padding: 14px; z-index: 40;
     }
-    .tag {
-      display: inline-block;
-      font-size: .78rem;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(56,189,248,.16);
-      color: var(--accent);
-      margin-bottom: 12px;
+    .modal-box {
+      background: #0f172a; border: 1px solid #334155; border-radius: 16px;
+      width: 100%; max-width: 380px; max-height: 82vh; overflow-y: auto; padding: 14px;
     }
-    .emoji { font-size: 3.2rem; margin-bottom: 10px; }
-    .quote { font-size: 1.15rem; line-height: 1.5; min-height: 76px; }
-    .row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; margin-top: 18px; }
-    .primary { background: var(--accent); color: #06131e; }
-    .status { margin-top: 12px; font-size: .85rem; color: var(--muted); min-height: 20px; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .modal-head h2 { font-size: 1.05rem; color: #38bdf8; }
+    .close-btn { background: #334155; color: #fff; border: 0; border-radius: 8px; padding: 5px 10px; font-weight: 700; }
+    .stat-row, .shop-row {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #1e293b; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; font-size: 0.8rem;
+    }
+    .action-btn { background: #0ea5e9; color: #fff; border: 0; border-radius: 8px; padding: 6px 10px; font-weight: 700; font-size: 0.75rem; }
+    .action-btn:disabled { background: #475569; }
+    .loot-rare { color: #38bdf8; }
+    .loot-epic { color: #c084fc; }
+    .loot-leg { color: #fbbf24; }
+    #toast {
+      position: fixed; top: 82px; left: 50%; transform: translateX(-50%);
+      background: rgba(15,23,42,0.92); border: 1px solid #fbbf24; color: #fef08a;
+      padding: 6px 12px; border-radius: 99px; font-size: 0.76rem; font-weight: 700;
+      display: none; z-index: 30; text-align: center; max-width: 90%;
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div class="brand">thaimeme.io</div>
-      <button class="ghost" id="themeBtn" type="button">Sáng / Tối</button>
-    </header>
 
-    <section class="card">
-      <div class="tag" id="tag">Đời sống</div>
-      <div class="emoji" id="emoji">🫠</div>
-      <p class="quote" id="quote">Kế hoạch thì nhiều mà pin điện thoại chỉ còn 12%.</p>
-      <div class="row">
-        <button class="primary" id="nextBtn" type="button">Đổi meme</button>
-        <button class="ghost" id="likeBtn" type="button">😂 <span id="likes">0</span></button>
-        <button class="ghost" id="copyBtn" type="button">Chép</button>
-      </div>
-      <div class="status" id="status"></div>
-    </section>
+<div id="selectScreen">
+  <h1>ANIME OPEN WORLD RPG</h1>
+  <p>Chọn nhân vật để bắt đầu khám phá, đánh quái, lên cấp & săn đồ!</p>
+  <div class="char-grid" id="charGrid"></div>
+</div>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="stat-box">
+    <div class="top-line">
+      <span id="hudName">Hero</span>
+      <span id="hudLv">Lv.1</span>
+    </div>
+    <div class="bar"><div class="bar-fill hp" id="hpBar"></div></div>
+    <div class="bar"><div class="bar-fill mp" id="mpBar"></div></div>
+    <div class="bar"><div class="bar-fill exp" id="expBar"></div></div>
+    <div class="mini-info">
+      <span id="hudGold">💰 0</span>
+      <span id="hudAtk">⚔️ 12</span>
+      <span id="hudPts">⭐ 0</span>
+    </div>
   </div>
+  <div class="hud-btns">
+    <button class="hud-btn" onclick="openStats()">Chỉ số <span class="badge" id="ptsBadge">0</span></button>
+    <button class="hud-btn" onclick="openShop()">Shop</button>
+  </div>
+</div>
 
-  <script>
-    const items = [
-      { tag: "Đời sống", emoji: "🫠", quote: "Kế hoạch thì nhiều mà pin điện thoại chỉ còn 12%." },
-      { tag: "Ngủ muộn", emoji: "🦉", quote: "23h: mai dậy sớm. 01h30: tìm hiểu lý do chim cánh cụt không có đầu gối." },
-      { tag: "Ví mỏng", emoji: "🍃", quote: "Ví không rỗng, chỉ đang áp dụng phong cách tối giản." },
-      { tag: "Làm việc", emoji: "⌨️", quote: "Đang gõ rất chăm chỉ, thực ra chỉ đang sửa lại dấu cách." }
-    ];
-    let idx = 0;
-    let likes = Number(localStorage.getItem("thaimeme_likes") || 0);
+<div id="toast"></div>
 
-    const el = (id) => document.getElementById(id);
-    const render = () => {
-      el("tag").textContent = items[idx].tag;
-      el("emoji").textContent = items[idx].emoji;
-      el("quote").textContent = items[idx].quote;
-      el("likes").textContent = likes;
-    };
+<div id="controls">
+  <div class="dpad">
+    <div class="empty"></div>
+    <button class="pad-btn" data-dir="up">▲</button>
+    <div class="empty"></div>
+    <button class="pad-btn" data-dir="left">◀</button>
+    <div class="empty"></div>
+    <button class="pad-btn" data-dir="right">▶</button>
+    <div class="empty"></div>
+    <button class="pad-btn" data-dir="down">▼</button>
+    <div class="empty"></div>
+  </div>
+  <div class="skills">
+    <div class="skill-row">
+      <button class="skill-btn" id="sk0" onclick="useSkill(0)"></button>
+      <button class="skill-btn" id="sk1" onclick="useSkill(1)"></button>
+    </div>
+    <button class="skill-btn" id="sk2" onclick="useSkill(2)" style="border-color:#f59e0b;"></button>
+  </div>
+</div>
 
-    el("nextBtn").onclick = () => {
-      idx = (idx + 1) % items.length;
-      el("status").textContent = "";
-      render();
-    };
-    el("likeBtn").onclick = () => {
-      likes += 1;
-      localStorage.setItem("thaimeme_likes", likes);
-      render();
-    };
-    el("copyBtn").onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(items[idx].quote);
-        el("status").textContent = "Đã sao chép câu meme.";
-      } catch {
-        el("status").textContent = "Hãy bôi đen câu để sao chép trên máy này.";
+<!-- Modal chỉ số & trang bị -->
+<div class="modal" id="statsModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2>Nâng Cấp & Trang Bị</h2>
+      <button class="close-btn" onclick="closeModals()">Đóng</button>
+    </div>
+    <div style="font-size:0.78rem;margin-bottom:8px;color:#fbbf24;" id="statPointsText">Điểm còn lại: 0</div>
+    <div class="stat-row"><span>⚔️ Sức mạnh (ATK +4)</span><button class="action-btn" id="btnAtk" onclick="addStat('atk')">+1</button></div>
+    <div class="stat-row"><span>❤️ Sinh lực (HP +30)</span><button class="action-btn" id="btnHp" onclick="addStat('hp')">+1</button></div>
+    <div class="stat-row"><span>⚡ Nhanh nhẹn (Tốc độ +10%)</span><button class="action-btn" id="btnAgi" onclick="addStat('agi')">+1</button></div>
+    <div style="font-size:0.82rem;font-weight:700;margin:10px 0 6px;color:#38bdf8;">Trang bị đang mặc</div>
+    <div id="equipList"></div>
+  </div>
+</div>
+
+<!-- Modal NPC Shop -->
+<div class="modal" id="shopModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2>🛒 NPC Thương Nhân</h2>
+      <button class="close-btn" onclick="closeModals()">Đóng</button>
+    </div>
+    <div style="font-size:0.78rem;margin-bottom:8px;color:#fbbf24;" id="shopGoldText">Vàng: 0</div>
+    <div id="shopList"></div>
+  </div>
+</div>
+
+<script>
+const WORLD = 2000;
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+// Danh sách nhân vật Anime & 3 chiêu riêng
+const CHARACTERS = [
+  {
+    id: "naruto", name: "Naruto", role: "Hệ Nhẫn Thuật", avatar: "🦊", color: "#fb923c",
+    baseHp: 130, baseAtk: 14, speed: 3.4,
+    skills: [
+      { name: "Rasengan", mp: 10, cd: 1.4, dmg: 1.8, range: 110, color: "#38bdf8", type: "aoe" },
+      { name: "Phân Thân", mp: 18, cd: 4, dmg: 2.3, range: 160, color: "#fde047", type: "dash" },
+      { name: "Cửu Vĩ", mp: 30, cd: 7, dmg: 3.4, range: 210, color: "#f97316", type: "burst" }
+    ]
+  },
+  {
+    id: "luffy", name: "Luffy", role: "Hệ Thể Lực", avatar: "🏴‍☠️", color: "#ef4444",
+    baseHp: 155, baseAtk: 13, speed: 3.3,
+    skills: [
+      { name: "Gomu Pistol", mp: 8, cd: 1.2, dmg: 1.7, range: 150, color: "#fca5a5", type: "aoe" },
+      { name: "Gear 2", mp: 16, cd: 3.5, dmg: 2.1, range: 180, color: "#f43f5e", type: "dash" },
+      { name: "Red Hawk", mp: 28, cd: 6.5, dmg: 3.3, range: 200, color: "#fb923c", type: "burst" }
+    ]
+  },
+  {
+    id: "goku", name: "Goku", role: "Hệ Năng Lượng", avatar: "🐉", color: "#3b82f6",
+    baseHp: 140, baseAtk: 15, speed: 3.5,
+    skills: [
+      { name: "Kamehame", mp: 12, cd: 1.6, dmg: 2.0, range: 190, color: "#60a5fa", type: "aoe" },
+      { name: "Dịch Chuyển", mp: 15, cd: 3.8, dmg: 2.0, range: 200, color: "#e0f2fe", type: "dash" },
+      { name: "Siêu Saiyan", mp: 32, cd: 7.5, dmg: 3.8, range: 230, color: "#facc15", type: "burst" }
+    ]
+  },
+  {
+    id: "zoro", name: "Zoro", role: "Hệ Kiếm Thuật", avatar: "⚔️", color: "#22c55e",
+    baseHp: 135, baseAtk: 17, speed: 3.4,
+    skills: [
+      { name: "Quỷ Trảm", mp: 10, cd: 1.3, dmg: 2.1, range: 130, color: "#4ade80", type: "aoe" },
+      { name: "Tam Thiên", mp: 20, cd: 4.2, dmg: 2.6, range: 170, color: "#86efac", type: "dash" },
+      { name: "Bát Quái", mp: 30, cd: 7, dmg: 3.6, range: 220, color: "#16a34a", type: "burst" }
+    ]
+  }
+];
+
+const SHOP_ITEMS = [
+  { id: "hpPot", name: "🧪 Bình Máu (+60% HP)", price: 25, use: () => { player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.6); showToast("Đã hồi 60% HP!"); } },
+  { id: "mpPot", name: "💧 Bình Mana (+100% MP)", price: 20, use: () => { player.mp = player.maxMp; showToast("Đã hồi đầy MP!"); } },
+  { id: "sword", name: "🗡️ Kiếm Huyền Thoại (+18 ATK)", price: 120, use: () => { equipItem({ slot: "Vũ khí", name: "Kiếm Huyền Thoại", rarity: "leg", atk: 18, hp: 0 }); } },
+  { id: "armor", name: "🛡️ Giáp Rồng (+120 HP)", price: 120, use: () => { equipItem({ slot: "Áo giáp", name: "Giáp Rồng", rarity: "leg", atk: 0, hp: 120 }); } }
+];
+
+let player = null;
+let monsters = [];
+let effects = [];
+let floats = [];
+let props = [];
+let npc = { x: 1060, y: 1000, r: 22, name: "NPC Thương Nhân" };
+let keys = {};
+let dpadDir = { up: false, down: false, left: false, right: false };
+let lastTime = performance.now();
+let started = false;
+
+// Render màn chọn nhân vật
+const grid = document.getElementById("charGrid");
+CHARACTERS.forEach(ch => {
+  const el = document.createElement("div");
+  el.className = "char-card";
+  el.innerHTML = `
+    <div class="char-avatar">${ch.avatar}</div>
+    <div class="char-name">${ch.name}</div>
+    <div class="char-role">${ch.role}</div>
+    <div class="char-skills">${ch.skills.map(s => "• " + s.name).join("<br>")}</div>
+  `;
+  el.onclick = () => startGame(ch);
+  grid.appendChild(el);
+});
+
+function generateWorld() {
+  props = [];
+  for (let i = 0; i < 90; i++) {
+    const x = Math.random() * WORLD;
+    const y = Math.random() * WORLD;
+    if (Math.hypot(x - 1000, y - 1000) < 150) continue; // giữ làng thoáng
+    props.push({ x, y, type: Math.random() < 0.7 ? "tree" : "rock", s: 16 + Math.random() * 14 });
+  }
+  monsters = [];
+  for (let i = 0; i < 24; i++) spawnMonster(false);
+  spawnMonster(true); // Boss
+}
+
+function spawnMonster(isBoss) {
+  let x = 1000, y = 1000;
+  while (Math.hypot(x - 1000, y - 1000) < (isBoss ? 520 : 220)) {
+    x = 80 + Math.random() * (WORLD - 160);
+    y = 80 + Math.random() * (WORLD - 160);
+  }
+  const lv = isBoss ? Math.max(5, (player ? player.lv + 2 : 5)) : Math.max(1, Math.floor(Math.hypot(x - 1000, y - 1000) / 190));
+  monsters.push({
+    x, y, lv, isBoss,
+    name: isBoss ? `👹 Boss Lv.${lv}` : (lv >= 4 ? `🗿 Đá Lv.${lv}` : lv >= 2 ? `👺 Yêu Lv.${lv}` : `🟢 Slime Lv.${lv}`),
+    r: isBoss ? 30 : 18,
+    color: isBoss ? "#dc2626" : lv >= 4 ? "#64748b" : lv >= 2 ? "#a855f7" : "#22c55e",
+    maxHp: isBoss ? 220 + lv * 70 : 40 + lv * 26,
+    hp: isBoss ? 220 + lv * 70 : 40 + lv * 26,
+    atk: isBoss ? 14 + lv * 4 : 4 + lv * 2.5,
+    atkCd: 0
+  });
+}
+
+function startGame(ch) {
+  player = {
+    x: 1000, y: 1000, r: 18, char: ch,
+    lv: 1, exp: 0, expNext: 50,
+    hp: ch.baseHp, maxHp: ch.baseHp,
+    mp: 80, maxMp: 80,
+    atk: ch.baseAtk, speed: ch.speed,
+    gold: 40, pts: 0,
+    equip: { "Vũ khí": null, "Áo giáp": null, "Nhẫn": null },
+    cds: [0, 0, 0]
+  };
+  generateWorld();
+  document.getElementById("selectScreen").style.display = "none";
+  document.getElementById("hud").style.display = "flex";
+  document.getElementById("controls").style.display = "flex";
+  ch.skills.forEach((s, i) => {
+    document.getElementById("sk" + i).innerHTML = `<span>${s.name}</span><small style="color:#93c5fd">${s.mp}MP</small>`;
+  });
+  started = true;
+  updateHud();
+  showToast("Đã vào thế giới mở! Gần chấm vàng là NPC Shop.");
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.style.display = "block";
+  clearTimeout(window._toastT);
+  window._toastT = setTimeout(() => t.style.display = "none", 2600);
+}
+
+function updateHud() {
+  if (!player) return;
+  document.getElementById("hudName").textContent = `${player.char.avatar} ${player.char.name}`;
+  document.getElementById("hudLv").textContent = `Lv.${player.lv}`;
+  document.getElementById("hpBar").style.width = `${Math.max(0, player.hp / player.maxHp * 100)}%`;
+  document.getElementById("mpBar").style.width = `${Math.max(0, player.mp / player.maxMp * 100)}%`;
+  document.getElementById("expBar").style.width = `${Math.min(100, player.exp / player.expNext * 100)}%`;
+  document.getElementById("hudGold").textContent = `💰 ${player.gold}`;
+  document.getElementById("hudAtk").textContent = `⚔️ ${Math.round(player.atk)}`;
+  document.getElementById("hudPts").textContent = `⭐ ${player.pts}`;
+  const b = document.getElementById("ptsBadge");
+  b.style.display = player.pts > 0 ? "block" : "none";
+  b.textContent = player.pts;
+}
+
+function addFloat(x, y, text, color) {
+  floats.push({ x, y, text, color, life: 0.9 });
+}
+
+function equipItem(item) {
+  const old = player.equip[item.slot];
+  if (old) { player.atk -= old.atk; player.maxHp -= old.hp; }
+  player.equip[item.slot] = item;
+  player.atk += item.atk;
+  player.maxHp += item.hp;
+  player.hp = Math.min(player.maxHp, player.hp + item.hp);
+  showToast(`Nhận trang bị: ${item.name}!`);
+  updateHud();
+}
+
+function randomLoot(lv, isBoss) {
+  const slots = ["Vũ khí", "Áo giáp", "Nhẫn"];
+  const slot = slots[Math.floor(Math.random() * slots.length)];
+  const r = Math.random();
+  const rarity = (isBoss || r > 0.78) ? "leg" : r > 0.4 ? "epic" : "rare";
+  const mult = rarity === "leg" ? 2.1 : rarity === "epic" ? 1.5 : 1;
+  const label = rarity === "leg" ? "Huyền Thoại" : rarity === "epic" ? "Sử Thi" : "Hiếm";
+  const atk = slot === "Áo giáp" ? 0 : Math.round((4 + lv * 2.5) * mult);
+  const hp = slot === "Vũ khí" ? 0 : Math.round((25 + lv * 14) * mult);
+  return { slot, rarity, atk, hp, name: `${slot} ${label} Lv.${lv}` };
+}
+
+function gainExp(amount, isBoss) {
+  player.exp += amount;
+  while (player.exp >= player.expNext) {
+    player.exp -= player.expNext;
+    player.lv += 1;
+    player.expNext = Math.round(player.expNext * 1.38);
+    player.pts += 3;
+    player.maxHp += 22;
+    player.maxMp += 10;
+    player.atk += 3;
+    player.hp = player.maxHp;
+    player.mp = player.maxMp;
+    const loot = randomLoot(player.lv, isBoss);
+    equipItem(loot);
+    showToast(`🎉 LÊN CẤP ${player.lv}! +3 điểm & rơi ${loot.name}`);
+  }
+}
+
+function useSkill(i) {
+  if (!started) return;
+  const sk = player.char.skills[i];
+  if (player.cds[i] > 0 || player.mp < sk.mp) return;
+  player.mp -= sk.mp;
+  player.cds[i] = sk.cd;
+
+  effects.push({ x: player.x, y: player.y, r: 10, maxR: sk.range, color: sk.color, life: 0.35 });
+  monsters.forEach(m => {
+    const d = Math.hypot(m.x - player.x, m.y - player.y);
+    if (d <= sk.range + m.r) {
+      const dmg = Math.round(player.atk * sk.dmg * (0.9 + Math.random() * 0.25));
+      m.hp -= dmg;
+      addFloat(m.x, m.y - 20, `-${dmg}`, sk.color);
+    }
+  });
+  for (let k = monsters.length - 1; k >= 0; k--) {
+    const m = monsters[k];
+    if (m.hp <= 0) {
+      const g = m.isBoss ? 80 + m.lv * 15 : 10 + m.lv * 6;
+      const e = m.isBoss ? 90 + m.lv * 25 : 18 + m.lv * 12;
+      player.gold += g;
+      addFloat(m.x, m.y - 34, `+${g}💰 +${e}EXP`, "#fde047");
+      gainExp(e, m.isBoss);
+      const wasBoss = m.isBoss;
+      monsters.splice(k, 1);
+      setTimeout(() => spawnMonster(wasBoss), wasBoss ? 8000 : 3000);
+    }
+  }
+  updateHud();
+}
+
+// Modal
+function openStats() {
+  document.getElementById("statsModal").style.display = "flex";
+  renderStatsModal();
+}
+function renderStatsModal() {
+  document.getElementById("statPointsText").textContent = `Điểm còn lại: ${player.pts}`;
+  ["btnAtk", "btnHp", "btnAgi"].forEach(id => document.getElementById(id).disabled = player.pts <= 0);
+  const el = document.getElementById("equipList");
+  el.innerHTML = Object.entries(player.equip).map(([slot, item]) => {
+    if (!item) return `<div class="stat-row"><span>${slot}: Chưa có</span></div>`;
+    return `<div class="stat-row"><span class="loot-${item.rarity}">${item.name}</span><span>${item.atk ? "+"+item.atk+" ATK " : ""}${item.hp ? "+"+item.hp+" HP" : ""}</span></div>`;
+  }).join("");
+}
+function addStat(type) {
+  if (player.pts <= 0) return;
+  player.pts--;
+  if (type === "atk") player.atk += 4;
+  if (type === "hp") { player.maxHp += 30; player.hp += 30; }
+  if (type === "agi") player.speed += 0.3;
+  renderStatsModal();
+  updateHud();
+}
+function openShop() {
+  document.getElementById("shopModal").style.display = "flex";
+  renderShop();
+}
+function renderShop() {
+  document.getElementById("shopGoldText").textContent = `Vàng của bạn: 💰 ${player.gold}`;
+  const el = document.getElementById("shopList");
+  el.innerHTML = SHOP_ITEMS.map((it, i) => `
+    <div class="shop-row">
+      <span>${it.name}</span>
+      <button class="action-btn" ${player.gold < it.price ? "disabled" : ""} onclick="buyItem(${i})">${it.price}💰</button>
+    </div>
+  `).join("");
+}
+function buyItem(i) {
+  const it = SHOP_ITEMS[i];
+  if (player.gold < it.price) return;
+  player.gold -= it.price;
+  it.use();
+  renderShop();
+  updateHud();
+}
+function closeModals() {
+  document.getElementById("statsModal").style.display = "none";
+  document.getElementById("shopModal").style.display = "none";
+}
+
+// Điều khiển bàn phím & cảm ứng
+window.addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === "1") useSkill(0);
+  if (e.key === "2") useSkill(1);
+  if (e.key === "3") useSkill(2);
+});
+window.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+document.querySelectorAll(".pad-btn").forEach(btn => {
+  const dir = btn.dataset.dir;
+  const on = e => { e.preventDefault(); dpadDir[dir] = true; };
+  const off = e => { e.preventDefault(); dpadDir[dir] = false; };
+  btn.addEventListener("touchstart", on);
+  btn.addEventListener("touchend", off);
+  btn.addEventListener("mousedown", on);
+  btn.addEventListener("mouseup", off);
+  btn.addEventListener("mouseleave", off);
+});
+
+function update(dt) {
+  if (!started) return;
+  let vx = 0, vy = 0;
+  if (keys["w"] || keys["arrowup"] || dpadDir.up) vy -= 1;
+  if (keys["s"] || keys["arrowdown"] || dpadDir.down) vy += 1;
+  if (keys["a"] || keys["arrowleft"] || dpadDir.left) vx -= 1;
+  if (keys["d"] || keys["arrowright"] || dpadDir.right) vx += 1;
+  if (vx && vy) { vx *= 0.707; vy *= 0.707; }
+  player.x = Math.max(25, Math.min(WORLD - 25, player.x + vx * player.speed * 60 * dt));
+  player.y = Math.max(25, Math.min(WORLD - 25, player.y + vy * player.speed * 60 * dt));
+
+  // Hồi mana tự động
+  player.mp = Math.min(player.maxMp, player.mp + 7 * dt);
+
+  // Cooldown chiêu
+  player.cds.forEach((c, i) => {
+    player.cds[i] = Math.max(0, c - dt);
+    const btn = document.getElementById("sk" + i);
+    const sk = player.char.skills[i];
+    if (player.cds[i] > 0) {
+      btn.classList.add("cd");
+      btn.innerHTML = `<span class="cd-text">${player.cds[i].toFixed(1)}</span>`;
+    } else {
+      btn.classList.remove("cd");
+      btn.innerHTML = `<span>${sk.name}</span><small style="color:#93c5fd">${sk.mp}MP</small>`;
+    }
+  });
+
+  // Quái di chuyển & tấn công
+  monsters.forEach(m => {
+    const d = Math.hypot(player.x - m.x, player.y - m.y);
+    if (d < 280 && d > m.r + player.r - 2) {
+      const sp = (m.isBoss ? 1.55 : 1.15) * 60 * dt;
+      m.x += ((player.x - m.x) / d) * sp;
+      m.y += ((player.y - m.y) / d) * sp;
+    }
+    m.atkCd = Math.max(0, m.atkCd - dt);
+    if (d <= m.r + player.r + 6 && m.atkCd <= 0) {
+      m.atkCd = 1.1;
+      const dmg = Math.round(m.atk);
+      player.hp -= dmg;
+      addFloat(player.x, player.y - 24, `-${dmg}`, "#ef4444");
+      if (player.hp <= 0) {
+        player.hp = player.maxHp;
+        player.x = 1000; player.y = 1000;
+        showToast("Bạn đã ngất! Đã hồi sinh về Làng.");
       }
-    };
-    el("themeBtn").onclick = () => document.body.classList.toggle("light");
+      updateHud();
+    }
+  });
 
-    render();
-  </script>
+  effects.forEach(ef => { ef.life -= dt; ef.r += (ef.maxR - ef.r) * 0.28; });
+  effects = effects.filter(ef => ef.life > 0);
+  floats.forEach(f => { f.life -= dt; f.y -= 28 * dt; });
+  floats = floats.filter(f => f.life > 0);
+  updateHud();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!started) return;
+  const cx = player.x - canvas.width / 2;
+  const cy = player.y - canvas.height / 2;
+
+  ctx.save();
+  ctx.translate(-cx, -cy);
+
+  // Nền bản đồ & lưới
+  ctx.fillStyle = "#1c3d2e";
+  ctx.fillRect(0, 0, WORLD, WORLD);
+  ctx.strokeStyle = "rgba(255,255,255,0.05)";
+  for (let i = 0; i <= WORLD; i += 100) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, WORLD); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(WORLD, i); ctx.stroke();
+  }
+
+  // Vòng tròn Làng Khởi Đầu
+  ctx.fillStyle = "rgba(234,179,8,0.12)";
+  ctx.beginPath(); ctx.arc(1000, 1000, 130, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#fde68a"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("LÀNG KHỞI ĐẦU", 1000, 900);
+
+  // Cây & đá
+  props.forEach(p => {
+    ctx.fillStyle = p.type === "tree" ? "#15803d" : "#64748b";
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, Math.PI * 2); ctx.fill();
+  });
+
+  // NPC Shop
+  ctx.fillStyle = "#facc15";
+  ctx.beginPath(); ctx.arc(npc.x, npc.y, npc.r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#000"; ctx.font = "16px sans-serif";
+  ctx.fillText("🛒", npc.x, npc.y + 6);
+  ctx.fillStyle = "#fef08a"; ctx.font = "bold 11px sans-serif";
+  ctx.fillText("NPC Shop", npc.x, npc.y - 26);
+
+  // Hiệu ứng chiêu
+  effects.forEach(ef => {
+    ctx.strokeStyle = ef.color;
+    ctx.lineWidth = 6;
+    ctx.globalAlpha = ef.life * 2.5;
+    ctx.beginPath(); ctx.arc(ef.x, ef.y, ef.r, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  });
+
+  // Quái
+  monsters.forEach(m => {
+    ctx.fillStyle = m.color;
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = "bold 10px sans-serif";
+    ctx.fillText(m.name, m.x, m.y - m.r - 12);
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(m.x - 20, m.y - m.r - 8, 40, 5);
+    ctx.fillStyle = "#ef4444"; ctx.fillRect(m.x - 20, m.y - m.r - 8, 40 * (m.hp / m.maxHp), 5);
+  });
+
+  // Nhân vật
+  ctx.fillStyle = player.char.color;
+  ctx.beginPath(); ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2); ctx.fill();
+  ctx.font = "18px sans-serif";
+  ctx.fillText(player.char.avatar, player.x, player.y + 6);
+
+  // Chữ bay sát thương / kinh nghiệm
+  floats.forEach(f => {
+    ctx.fillStyle = f.color; ctx.font = "bold 13px sans-serif";
+    ctx.fillText(f.text, f.x, f.y);
+  });
+
+  ctx.restore();
+
+  // Minimap góc phải trên (dưới nút)
+  const mw = 74, mx = canvas.width - mw - 10, my = 50;
+  ctx.fillStyle = "rgba(15,23,42,0.75)";
+  ctx.fillRect(mx, my, mw, mw);
+  ctx.strokeStyle = "#475569"; ctx.strokeRect(mx, my, mw, mw);
+  ctx.fillStyle = "#facc15"; ctx.fillRect(mx + npc.x/WORLD*mw - 2, my + npc.y/WORLD*mw - 2, 4, 4);
+  monsters.forEach(m => {
+    ctx.fillStyle = m.isBoss ? "#ef4444" : "#22c55e";
+    ctx.fillRect(mx + m.x/WORLD*mw - 1.5, my + m.y/WORLD*mw - 1.5, 3, 3);
+  });
+  ctx.fillStyle = "#38bdf8"; ctx.fillRect(mx + player.x/WORLD*mw - 2.5, my + player.y/WORLD*mw - 2.5, 5, 5);
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
 </body>
 </html>
